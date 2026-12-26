@@ -1,0 +1,178 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Ek Sawal 🌹</title>
+<meta name="claude:search" content="A playful question page with a YES button and a NO button that runs away from the cursor. Pressing YES makes a dense, glowing 3D particle rose with green stem and leaves assemble, then keep rotating and shimmering on a black screen, like a viral coding-tutorial rose animation.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<style>
+:root{--bg:#000;--fg:#fff;--card:rgba(255,255,255,.06);--accent:#ff2d55;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#000;--fg:#fff}}
+:root[data-theme="dark"]{--bg:#000;--fg:#fff}
+html,body{height:100%;margin:0;background:var(--bg);color:var(--fg);font-family:system-ui,-apple-system,"Segoe UI",sans-serif;overflow:hidden}
+canvas{position:fixed;inset:0;width:100%;height:100%}
+#card{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:28px;text-align:center;padding:24px}
+#card h1{font-size:clamp(24px,5vw,40px);margin:0;line-height:1.3}
+#card .emoji{font-size:64px}
+.btns{display:flex;gap:24px;align-items:center;justify-content:center;min-height:80px}
+button{font:inherit;font-weight:700;border:0;border-radius:999px;padding:14px 34px;cursor:pointer;color:#fff}
+#yes{background:var(--accent);font-size:20px;transition:transform .2s}
+#no{background:#444;font-size:18px;transition:left .25s,top .25s}
+#msg{position:fixed;left:0;right:0;bottom:calc(32px + env(safe-area-inset-bottom,0px));text-align:center;font-size:clamp(20px,4vw,30px);opacity:0;transition:opacity 1.5s;pointer-events:none}
+#again{position:fixed;top:calc(16px + env(safe-area-inset-top,0px));right:16px;background:var(--card);font-size:14px;padding:8px 16px;display:none}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="card">
+  <div class="emoji">🌹</div>
+  <h1 id="q">Kya tum meri dost banogi?</h1>
+  <div class="btns"><button id="yes">YES 💖</button><button id="no">NO 😢</button></div>
+</div>
+<div id="msg">Shukriya! Ye gulab sirf tumhare liye 🌹</div>
+<button id="again">Dobara dekho</button>
+<script>
+// Duration: 4.5s
+const DURATION = 4500;
+const cv = document.getElementById("c"), ctx = cv.getContext("2d");
+const yes = document.getElementById("yes"), no = document.getElementById("no");
+const card = document.getElementById("card"), msg = document.getElementById("msg"), again = document.getElementById("again");
+
+let W, H, k, dpr, count = 0, animationId = null, isRunning = false, startTime = 0, shown = false;
+function resize(){
+  dpr = window.devicePixelRatio || 1;
+  W = cv.width = innerWidth * dpr; H = cv.height = innerHeight * dpr;
+  k = Math.min(H*.19, W*.33);
+}
+addEventListener("resize", resize); resize();
+
+// ---- palettes (quantized colours = fast drawing) ----
+const RED = 44, GRN = 24, pal = [];
+for (let i = 0; i < RED; i++) pal.push(`hsl(${352 + (i%3)*2},${92 - i*.5}%,${16 + i*1.45}%)`);
+for (let i = 0; i < GRN; i++) pal.push(`hsl(${112 + (i%4)*3},75%,${18 + i*1.9}%)`);
+
+// ---- build particles ----
+const N = [];
+const P = { X:[], Y:[], Z:[], c:[], g:[], sz:[], sx:[], sy:[], sz2:[], d:[], ph:[] };
+function add(X, Y, Z, c, g, sz){
+  P.X.push(X); P.Y.push(Y); P.Z.push(Z); P.c.push(c); P.g.push(g); P.sz.push(sz);
+  const r = 3 + Math.random()*3, a = Math.random()*6.283, b = Math.acos(2*Math.random()-1);
+  P.sx.push(r*Math.sin(b)*Math.cos(a)); P.sy.push(r*Math.sin(b)*Math.sin(a)); P.sz2.push(r*Math.cos(b));
+  P.d.push(Math.random()*.5); P.ph.push(Math.random()*6.283);
+}
+function buildRose(add, RED, GRN){
+  const R = Math.random, cl = (v,a,b) => Math.max(a, Math.min(b, v));
+  const wprof = s => (s < .72 ? 1 : Math.sqrt(Math.max(0, 1 - Math.pow((s-.72)/.28, 2)))) * (.25 + .75*Math.min(1, s*3));
+  const N = 30, GA = 2.399963;
+  for (let k = 0; k < N; k++){
+    const f = k/(N-1), th0 = k*GA;
+    const q = .3 + .7*Math.pow(f, .9), bb = .85 + .6*(1-f), zc = .3 + .5*Math.pow(1-f, 1.2);
+    const psi0 = .35, psi1 = 2.65 - .75*f, h0 = 1.3 - .3*f;
+    const cnt = Math.round(170 + 420*f);
+    for (let i = 0; i < cnt; i++){
+      const edge = R() < .22;
+      const s = edge && R() < .3 ? .72 + R()*.28 : R();
+      const w = (edge ? (R() < .5 ? -1 : 1) : (R()*2-1)) * wprof(s);
+      const psi = psi0 + s*(psi1 - psi0), c = Math.max(0, (s-.78)/.22);
+      const flare = f > .25 ? c*c*.16*q : 0;
+      const r = q*Math.sin(psi) + flare + .02*Math.sin(6*w + k);
+      const z = zc - q*bb*Math.cos(psi) - flare*.5;
+      const ang = th0 + w*h0*(.4 + .6*Math.sqrt(s));
+      add(r*Math.cos(ang), r*Math.sin(ang), z,
+          cl(Math.floor(9 + 16*s + (edge ? 10 : 0) + R()*9 - 5*(1-f)), 3, RED-1), 0, .9 + R()*1.2);
+    }
+  }
+  const sx = z => .1*Math.sin(z*1.2);
+  for (let i = 0; i < 1300; i++){
+    const z = -.4 - R()*2.7;
+    add(sx(z) + (R()-.5)*.06, (R()-.5)*.06, z, Math.floor(R()*12), 1, .9 + R());
+  }
+  function leaf(zb, g){
+    const dx = Math.cos(g), dy = Math.sin(g), px = -dy, py = dx;
+    for (let i = 0; i < 1300; i++){
+      const t = R(), wl = .3*Math.sin(Math.PI*Math.pow(t, .75))*(1 + .07*Math.sin(t*45));
+      const edge = R() < .35, vein = !edge && R() < .12;
+      const s2 = vein ? 0 : edge ? (R() < .5 ? -1 : 1) : R()*2 - 1, out = t*1.05;
+      const dz = 1.1*(.5*t - .7*t*t);
+      add(sx(zb) + dx*out + px*s2*wl, dy*out + py*s2*wl, zb + dz + s2*wl*.12,
+          Math.floor(6 + R()*14 + (edge ? 4 : 0) + (vein ? 3 : 0)), 1, .9 + R());
+    }
+  }
+  leaf(-1.3, 2.4); leaf(-2.0, -.6);
+}
+
+buildRose(add, RED, GRN);
+const total = P.X.length;
+const X = new Float32Array(P.X), Y = new Float32Array(P.Y), Z = new Float32Array(P.Z);
+const SX = new Float32Array(P.sx), SY = new Float32Array(P.sy), SZ = new Float32Array(P.sz2);
+const D = new Float32Array(P.d), PH = new Float32Array(P.ph), SZE = new Float32Array(P.sz);
+const C = new Uint8Array(P.c), G = new Uint8Array(P.g);
+
+// floating dust
+const dust = Array.from({length:130}, () => ({x:Math.random(), y:Math.random(), v:.02+Math.random()*.05, s:.6+Math.random()*2, ph:Math.random()*6.28}));
+
+const ease = t => 1 - Math.pow(1 - t, 3);
+function draw(now){
+  const p = Math.min((now - startTime)/DURATION, 1), t = now/1000;
+  ctx.globalCompositeOperation = "source-over";
+  ctx.clearRect(0, 0, W, H);
+  ctx.globalCompositeOperation = "lighter";
+  // dust
+  for (const q of dust){
+    q.y -= q.v*.016; if (q.y < 0) q.y = 1;
+    ctx.globalAlpha = (.25 + .35*Math.sin(t*2 + q.ph))*Math.min(1, p*2);
+    ctx.fillStyle = "#ff3050";
+    ctx.fillRect(q.x*W + Math.sin(t*.5 + q.ph)*12, q.y*H, q.s*dpr, q.s*dpr);
+  }
+  const ang = t*.5 + p*2.5*(1-p), tilt = .3 + .05*Math.sin(t*.7);
+  const ca = Math.cos(ang), sa = Math.sin(ang), ct = Math.cos(tilt), st = Math.sin(tilt);
+  const cx = W/2, cy = H*.25, bandY = ((t*.22) % 1.3 - .15)*H, bw = H*.05;
+  const breathe = 1 + .012*Math.sin(t*2);
+  let last = -1;
+  for (let i = 0; i < total; i++){
+    const lp = ease(Math.max(0, Math.min(1, (p - D[i]*.7)/.3)));
+    const wx = SX[i] + (X[i]-SX[i])*lp, wy = SY[i] + (Y[i]-SY[i])*lp, wz = SZ[i] + (Z[i]-SZ[i])*lp;
+    const x1 = wx*ca - wy*sa, y1 = wx*sa + wy*ca;
+    const y2 = y1*ct - wz*st, z2 = y1*st + wz*ct;
+    const per = 1/(1 - y2*.12);
+    const sx = cx + x1*k*per*breathe, sy = cy - z2*k*per*breathe;
+    const dd = (sy - bandY)/bw, boost = Math.exp(-dd*dd);
+    let lvl = C[i] + Math.round(boost*14) + (y2 > 0 ? 0 : 3);
+    const base = G[i] ? RED : 0, maxL = G[i] ? GRN-1 : RED-1;
+    if (lvl > maxL) lvl = maxL;
+    const idx = base + lvl;
+    if (idx !== last){ ctx.fillStyle = pal[idx]; last = idx; }
+    ctx.globalAlpha = (.35 + .5*(.5 + .5*Math.sin(t*3 + PH[i])) + boost*.3)*(.3 + .7*lp)*(y2 > 0 ? .85 : 1);
+    const s = SZE[i]*dpr*(1 + boost*.6);
+    ctx.fillRect(sx, sy, s, s);
+  }
+  ctx.globalAlpha = 1;
+  if (p >= 1 && isRunning){ isRunning = false; msg.style.opacity = 1; again.style.display = "block"; }
+  animationId = requestAnimationFrame(draw);
+}
+function startRose(){
+  cancelAnimationFrame(animationId);
+  msg.style.opacity = 0; again.style.display = "none";
+  isRunning = true; startTime = performance.now();
+  animationId = requestAnimationFrame(draw);
+}
+
+// ---- buttons ----
+function runAway(){
+  count++;
+  no.style.position = "fixed";
+  const m = 20, bw2 = no.offsetWidth, bh = no.offsetHeight;
+  no.style.left = (m + Math.random()*(innerWidth - bw2 - m*2)) + "px";
+  no.style.top = (m + Math.random()*(innerHeight - bh - m*2)) + "px";
+  // every dodge makes YES bigger
+  yes.style.transform = `scale(${1 + count * .08})`;
+}
+function sayYes(){ card.style.display = "none"; startRose(); }
+no.addEventListener("mouseover", runAway);
+no.addEventListener("touchstart", e => { e.preventDefault(); runAway(); }, {passive:false});
+no.addEventListener("click", runAway);
+yes.addEventListener("click", sayYes);
+again.addEventListener("click", startRose);
+</script>
+</body>
+</html>
